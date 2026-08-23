@@ -165,6 +165,25 @@ pred_grid <- predictions(
     cheatgrass_2020_prop = cheatgrass_2020 / 25,
   )
 
+plot_info <- data %>% select(plot, burned) %>% distinct()
+
+grid_plots <- expand.grid(
+  cheatgrass_2020 = seq(min(data$cheatgrass_2020), max(data$cheatgrass_2020), length.out = 50),
+  plot = unique(data$plot)
+) %>% left_join(plot_info, by = "plot")
+
+# 2. Predict WITH random intercepts included (re_formula = NULL)
+plot_preds <- predictions(
+  mod_zi,
+  newdata = grid_plots,
+  re_formula = NULL,
+  type = "response"
+) %>% mutate(
+  pred_prop = estimate / 25,
+  cheatgrass_2020_prop = cheatgrass_2020 / 25,
+  burn_condition = factor(burned, labels = c("Unburned", "Burned"))
+)
+
 ggplot() +
   geom_ribbon(
     data = pred_grid,
@@ -178,9 +197,17 @@ ggplot() +
     size = 2,
   ) +
   geom_line(
+    data = plot_preds,
+    aes(x = cheatgrass_2020_prop, y = pred_prop, group = plot, color = burn_condition),
+    alpha = 0.7, 
+    linetype = "dashed", 
+    linewidth = 1
+    ) +
+  geom_line(
     data = pred_grid,
     aes(x = cheatgrass_2020_prop, y = proportion_prediction, color = burn_condition),
-    linewidth = 1.5
+    linewidth = 1.5, 
+    alpha = 0.1
   ) +
   scale_color_manual(values = c("Unburned" = "#619CFF", "Burned" = "#F8766D")) +
   scale_fill_manual(values = c("Unburned" = "#619CFF", "Burned" = "#F8766D")) +
