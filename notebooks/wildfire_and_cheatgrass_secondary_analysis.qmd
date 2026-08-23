@@ -26,7 +26,6 @@ library(report)
 
 ```{r}
 set.seed(60)
-rstan_options(auto_write = TRUE)
 ```
 
 ### Data Processing
