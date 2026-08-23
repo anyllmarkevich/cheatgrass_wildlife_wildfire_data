@@ -22,11 +22,11 @@ library(marginaleffects)
 library(tidyr)
 library(brms)
 library(report)
+library(loo)
 ```
 
 ```{r}
 set.seed(60)
-rstan_options(auto_write = TRUE)
 ```
 
 ### Data Processing
@@ -82,7 +82,7 @@ data$other_2021 <- 25 - data$cheatgrass_2021
 #| output: false
 #| results: 'hide'
 mod_zi <- brm(
-  cheatgrass_2021 | trials(25) ~ burned + cheatgrass_2020 + (1 | plot),
+  cheatgrass_2021 | trials(25) ~ burned + cheatgrass_2020 + (1 + cheatgrass_2020 | plot),
   data = data,
   family = zero_inflated_beta_binomial(link = "logit"),
   refresh = 0
@@ -91,6 +91,19 @@ mod_zi <- brm(
 # pp_check(mod_zi)
 # avg_slopes(mod_zi, variables = "burned", type = "response")
 # plot(mod_zi)
+```
+
+### Compare to model with only random intercepts
+
+```{r}
+mod_zi2 <- brm(
+    cheatgrass_2021 | trials(25) ~ burned + cheatgrass_2020 + (1 | plot),
+    data = data,
+    family = zero_inflated_beta_binomial(link = "logit"),
+    refresh = 0
+)
+
+loo_compare(loo(mod_zi), loo(mod_zi2))
 ```
 
 ## Bayesian Diagnostics
