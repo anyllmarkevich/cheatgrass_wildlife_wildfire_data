@@ -17,16 +17,16 @@ editor: visual
 #| output: false
 library(here)
 library(dplyr)
-library(rstanarm)
 library(ggplot2)
-library(report)
-library(rstanarm)
-library(performance)
 library(marginaleffects)
+library(tidyr)
+library(brms)
+library(report)
 ```
 
 ```{r}
 set.seed(60)
+rstan_options(auto_write = TRUE)
 ```
 
 ### Data Processing
@@ -36,17 +36,7 @@ The first step is to process raw data (found in `/data/raw/`) into analysis read
 ```{r}
 #| output: false
 source(here::here("R", "01_vegetation_survey_processing.R"))
-source(here::here("R", "02_bird_count_processing.R"))
-source(here::here("R", "03_butterfly_count_processing.R"))
-source(here::here("R", "04_mammal_count_processing.R"))
 source(here::here("R", "05_additional_data_processing.R"))
-```
-
-This tidy data can then be converted into summary tables that formatted for the following analysis (saved to `/data/summarized/`).
-
-```{r}
-#| output: false
-source(here::here("R", "06_summarize_for_analysis.R"))
 ```
 
 ### Import Data
@@ -57,101 +47,154 @@ The analysis will require the summarized data for the primary analysis and a sma
 #| output: false
 original_data <- read.csv(here::here(
   "data", 
-  "summarized", 
-  "vegetation_summary.csv"))
+  "processed", 
+  "vegetation_sampling_frame_data.csv"))
+plot_data <- read.csv(here::here(
+  "data", 
+  "processed", 
+  "plot_info.csv"))
 ```
 
 ## Process Data
 
 ```{r}
-data <- data.frame(matrix(nrow = 8, ncol = 0))
-data$plot <- original_data$plot
-data$burned <- original_data$burned
-data$cheatgrass_2020 <- original_data$cheatgrass_plant_2020 + original_data$cheatgrass_litter_2020
-data$cheatgrass_2021_hit <- (original_data$cheatgrass_plant_2021 + original_data$cheatgrass_litter_2021) * 1000
-data$cheatgrass_2021_miss <- 1000 - data$cheatgrass_2021_hit
-
-data$cheatgrass_2020 <- data$cheatgrass_2020 - mean(data$cheatgrass_2020)
-```
-
-## Diagnostics
-
-```{r}
-#| warning: false
-#| message: false
-#| fig-height: 10
-#| fig-width: 10
-ls_mod <- glm(
-  cbind(cheatgrass_2021_hit, cheatgrass_2021_miss) ~ burned * cheatgrass_2020, 
-  data = data,
-  family = binomial(link = "logit")
-  )
-plot(performance::check_model(ls_mod))
+data <- original_data %>% pivot_wider(
+  id_cols = c(plot, direction, distance),
+  names_from = c(year),
+  values_from = c(cheatgrass_plant),
+  names_prefix = "cheatgrass_"
+)
+data$burned <- sapply(data$plot, FUN = function(x) {
+  if (plot_data$calwood_fire_impact[which(plot_data$plot == x)] == "Burned") {
+    return(1)
+  } else {
+    return(0)
+  }
+})
+data$other_2021 <- 25 - data$cheatgrass_2021
 ```
 
 ## Analysis
 
 ```{r}
-# Default weakly informative prior
-def_bay_cheat <- rstanarm::stan_glm(
-  cbind(cheatgrass_2021_hit, cheatgrass_2021_miss) ~ burned * cheatgrass_2020, 
+#| warning: false
+#| message: false
+#| output: false
+#| results: 'hide'
+mod_zi <- brm(
+  cheatgrass_2021 | trials(25) ~ burned + cheatgrass_2020 + (1 | plot),
   data = data,
-  family = binomial(link = "logit"),
+  family = zero_inflated_beta_binomial(link = "logit"),
   refresh = 0
-  )
-default_priors <- prior_summary(def_bay_cheat)$prior$adjusted_scale
-default_intercept <- prior_summary(def_bay_cheat)$prior_intercept$adjusted_scale
-# Informative Prior
-mod <- rstanarm::stan_glm(
-  cbind(cheatgrass_2021_hit, cheatgrass_2021_miss) ~ burned * cheatgrass_2020, 
-  data = data,
-  family = binomial(link = "logit"),
-  prior = normal(
-    location = c(0,4,0), 
-    scale = c(4, 4, 4), autoscale = FALSE
-    ), 
-  prior_intercept = normal(0, default_intercept, autoscale = FALSE),
-  refresh = 0
-  )
+)
+
+# pp_check(mod_zi)
+# avg_slopes(mod_zi, variables = "burned", type = "response")
+# plot(mod_zi)
 ```
 
 ## Bayesian Diagnostics
 
 ```{r}
-graph_distribution <- function(rstanarm_object, parameter) {
-  posterior <- as.data.frame(rstanarm_object)
-  unform_mod <- update(rstanarm_object, prior = NULL, prior_intercept = NULL, refresh = 0)
-  likelihood <- as.data.frame(unform_mod)
-  n_params <- length(colnames(posterior))
-  selected_param <- which(colnames(posterior) == parameter)
-  if (parameter == "(Intercept)") {
-    
-  } else {
-    predictor = selected_param - 1
-    info <- prior_summary(rstanarm_object)$prior
-    if (info$dist == "normal") {
-      dist <- "dnorm"
-      args <- list(mean = info$location[predictor], sd = info$scale[predictor])
-    }
-  }
-  p <- ggplot() + 
-    geom_density(data = posterior, mapping = aes(x = .data[[parameter]], color = "Posterior", fill = "Posterior"), inherit.aes = FALSE) + 
-    stat_function(fun = eval(parse(text=dist)), args = args, mapping = aes(color = "Prior", fill = "Prior"), geom = "area") + 
-    geom_density(data = likelihood, mapping = aes(x = .data[[parameter]], color = "Likelihood", fill = "Likelihood"), inherit.aes = FALSE) + 
-    theme_classic() + 
-    scale_fill_manual(values = c("Posterior" = "#7eb0d550", "Likelihood" = "#fd7f6f50", "Prior" = "#b2e06150"), name = "Distribution") +
-    scale_color_manual(values = c("Posterior" = "#7eb0d5", "Likelihood" = "#fd7f6f", "Prior" = "#b2e061"), name = "Distribution") + 
-    labs(title = "Bayesian Distributions for Diagnostics", y = "Probability Density")
-  p
-}
+#| warning: false
+#| message: false
+pp_check(mod_zi)
+pp_check(mod_zi, type = "bars_grouped", group = "burned")
+```
 
-graph_distribution(mod, "burned")
-graph_distribution(mod, "cheatgrass_2020")
-graph_distribution(mod, "burned:cheatgrass_2020")
+```{r}
+#| warning: false
+#| message: false
+testZeroInflation(mod_zi)
+testDispersion(mod_zi)
 ```
 
 ## Results
 
 ```{r}
+# Convert "hit" predictoins to percentages for burned versus unburned pltos
+predictions <- avg_predictions(mod_zi, by = "burned", type = "response") %>%
+  as.data.frame() %>%
+  mutate(
+    burned = burned,
+    estimate = estimate / 25,
+    conf.low = conf.low / 25,
+    conf.high = conf.high / 25,
+    df = NULL
+    )
 
+# Calculate relative cheatgrass cover for burned plots
+unburned_prediction <- predictions[which(predictions$burned == 0),] %>% select(- burned)
+burned_prediction <- predictions[which(predictions$burned == 1),] %>% select(- burned)
+relative_reduction <- (unburned_prediction - burned_prediction)/unburned_prediction
+names(relative_reduction) <- c("estimate", "conf.high" ,"conf.low")
+relative_reduction <- relative_reduction %>% 
+  select(estimate,, conf.low, conf.high) %>%
+  round(4)
+
+# Print outputs
+cat(paste("There was ", relative_reduction[1], " [CI: ", relative_reduction[2], "-", relative_reduction[3], "] times the relative amount of cheatgrass on burned versus unburned areas.", sep = ""))
+
+#avg_slopes(mod_zi, variables = "burned", type = "response")
+```
+
+```{r}
+#| fig-height: 7
+#| fig-width: 8
+plot_data <- data %>%
+  mutate(
+    cheatgrass_2021_prop = cheatgrass_2021 / 25,
+    cheatgrass_2020_prop = cheatgrass_2020 / 25,
+    burn_condition = factor(burned, labels = c("Unburned", "Burned"))
+  )
+plot_data <- plot_data[sample(nrow(plot_data)),]
+
+pred_grid <- predictions(
+  mod_zi,
+  newdata = datagrid(
+    cheatgrass_2020 = seq(0, max(data$cheatgrass_2020), length.out = 100),
+    burned = c(0, 1)
+  ),
+  type = "response"
+  ) %>%
+  mutate(
+    proportion_prediction = estimate / 25,
+    proportion_ci_low = conf.low / 25,
+    proportion_high_low = conf.high / 25,
+    burn_condition = factor(burned, labels = c("Unburned", "Burned")),
+    cheatgrass_2020_prop = cheatgrass_2020 / 25,
+  )
+
+ggplot() +
+  geom_ribbon(
+    data = pred_grid,
+    aes(x = cheatgrass_2020_prop, ymin = proportion_ci_low, ymax = proportion_high_low, fill = burn_condition),
+    alpha = 0.25
+  ) +
+  geom_jitter(
+    data = plot_data,
+    aes(x = cheatgrass_2020_prop, y = cheatgrass_2021_prop, color = burn_condition),
+    alpha = 0.5,
+    size = 2,
+  ) +
+  geom_line(
+    data = pred_grid,
+    aes(x = cheatgrass_2020_prop, y = proportion_prediction, color = burn_condition),
+    linewidth = 1.5
+  ) +
+  scale_color_manual(values = c("Unburned" = "#619CFF", "Burned" = "#F8766D")) +
+  scale_fill_manual(values = c("Unburned" = "#619CFF", "Burned" = "#F8766D")) +
+  labs(
+    x = "2020 Pre-Fire Proportion of Cheatgrass Cover",
+    y = "2021 Post-Fire Proportion of Cheatgrass Cover",
+    color = "Prediction",
+    fill = "95% CI"
+  ) + 
+  theme_bw() +
+  coord_fixed() +
+  theme(aspect.ratio = 1)
+```
+
+```{r}
+report(mod_zi)
 ```
