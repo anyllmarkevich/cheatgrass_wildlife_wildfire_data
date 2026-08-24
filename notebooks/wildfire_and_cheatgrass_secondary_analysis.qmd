@@ -22,6 +22,7 @@ library(marginaleffects)
 library(tidyr)
 library(brms)
 library(report)
+library(DHARMa)
 ```
 
 ```{r}
@@ -111,6 +112,10 @@ testDispersion(mod_zi)
 ## Results
 
 ```{r}
+print(summary(mod_zi))
+```
+
+```{r}
 # Convert "hit" predictoins to percentages for burned versus unburned pltos
 predictions <- avg_predictions(mod_zi, by = "burned", type = "response") %>%
   as.data.frame() %>%
@@ -132,7 +137,7 @@ relative_reduction <- relative_reduction %>%
   round(4)
 
 # Print outputs
-cat(paste("There was ", relative_reduction[1], " [CI: ", relative_reduction[2], "-", relative_reduction[3], "] times the relative amount of cheatgrass on burned versus unburned areas.", sep = ""))
+cat(paste("There was ", relative_reduction[1], " [CrI: ", relative_reduction[2], "-", relative_reduction[3], "] times the relative amount of cheatgrass on burned versus unburned areas.", sep = ""))
 
 #avg_slopes(mod_zi, variables = "burned", type = "response")
 ```
@@ -187,11 +192,21 @@ ggplot() +
     x = "2020 Pre-Fire Proportion of Cheatgrass Cover",
     y = "2021 Post-Fire Proportion of Cheatgrass Cover",
     color = "Prediction",
-    fill = "95% CI"
+    fill = "95% CrI"
   ) + 
   theme_bw() +
   coord_fixed() +
   theme(aspect.ratio = 1)
+```
+
+```{r}
+plot_predictions(mod_zi, condition = list(
+    "burned", "cheatgrass_2020"
+))
+
+plot_predictions(mod_zi,
+                 condition = c("cheatgrass_2020", "burned")
+)
 ```
 
 ```{r}
