@@ -71,7 +71,7 @@ data$burned <- sapply(data$plot, FUN = function(x) {
     return(0)
   }
 })
-data$other_2021 <- 25 - data$cheatgrass_2021
+data$cheatgrass_2020 <- data$cheatgrass_2020/25
 ```
 
 ## Priors
@@ -84,7 +84,7 @@ data$other_2021 <- 25 - data$cheatgrass_2021
 priors <- 
   prior(normal(0, 1.5), class = "Intercept") +
   prior(normal(0, 1), class = "b", coef = "burned") +
-  prior(normal(0, 0.04), class = "b", coef = "cheatgrass_2020") +
+  prior(normal(0, 1), class = "b", coef = "cheatgrass_2020") +
   prior(exponential(1), class = "sd") +
   prior(gamma(2, 0.1), class = "phi") +
   prior(beta(1, 3), class = "zi")
@@ -103,7 +103,7 @@ for (this_plot in 1:8) {
   cat(paste("Prior predicted values for plot ", this_plot, " (burned, cheatgrass):\n", sep = ""))
   new_grid <- expand.grid(
   burned  = c(0, 1),
-  cheatgrass_2020 = seq(0, 25, length.out = 5),
+  cheatgrass_2020 = seq(0, 1, length.out = 5),
   plot = 6
   )
   prior_y_hier <- posterior_predict(priors_mod, newdata = new_grid, draws = 1000)
@@ -180,8 +180,8 @@ difference <- avg_predictions(mod, by = "burned", type = "response", hypothesis 
     )
 
 # Isolte burned and unburned data
-unburned_prediction <- predictions[which(predictions$burned == 0),] %>% select(- burned)
-burned_prediction <- predictions[which(predictions$burned == 1),] %>% select(- burned)
+unburned_prediction <- predictions[which(predictions$burned == 0),] %>% select(-burned)
+burned_prediction <- predictions[which(predictions$burned == 1),] %>% select(-burned)
 # Calculate relative cheatgrass cover for burned plots
 relative_reduction <- difference[2] / predictions[which(predictions$burned == 0), 2]
 
@@ -196,12 +196,19 @@ cat(paste("There was a ", round(difference$estimate, 4) * 100,"% [CrI: ", round(
 ```
 
 ```{r}
+cheatgrass_predictions <- avg_slopes(mod, variables = "cheatgrass_2020", by = "burned", type = "response") %>% 
+  mutate(slope = estimate/25) %>% 
+  select(burned, estimate, slope) %>%
+  as.data.frame()
+```
+
+```{r}
 #| fig-height: 7
 #| fig-width: 8
 plot_data <- data %>%
   mutate(
     cheatgrass_2021_prop = cheatgrass_2021 / 25,
-    cheatgrass_2020_prop = cheatgrass_2020 / 25,
+    cheatgrass_2020_prop = cheatgrass_2020,
     burn_condition = factor(burned, labels = c("Unburned", "Burned"))
   )
 plot_data <- plot_data[sample(nrow(plot_data)),]
@@ -209,7 +216,7 @@ plot_data <- plot_data[sample(nrow(plot_data)),]
 pred_grid <- predictions(
   mod,
   newdata = datagrid(
-    cheatgrass_2020 = seq(0, max(data$cheatgrass_2020), length.out = 100),
+    cheatgrass_2020 = seq(0, 1, length.out = 100),
     burned = c(0, 1)
   ),
   type = "response"
@@ -219,7 +226,7 @@ pred_grid <- predictions(
     proportion_ci_low = conf.low / 25,
     proportion_high_low = conf.high / 25,
     burn_condition = factor(burned, labels = c("Unburned", "Burned")),
-    cheatgrass_2020_prop = cheatgrass_2020 / 25,
+    cheatgrass_2020_prop = cheatgrass_2020,
   )
 
 ggplot() +
