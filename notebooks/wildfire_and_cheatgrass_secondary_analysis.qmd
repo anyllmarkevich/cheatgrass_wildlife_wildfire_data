@@ -116,6 +116,7 @@ print(summary(mod_zi))
 ```
 
 ```{r}
+
 # Convert "hit" predictoins to percentages for burned versus unburned pltos
 predictions <- avg_predictions(mod_zi, by = "burned", type = "response") %>%
   as.data.frame() %>%
@@ -126,18 +127,28 @@ predictions <- avg_predictions(mod_zi, by = "burned", type = "response") %>%
     conf.high = conf.high / 25,
     df = NULL
     )
+# Convert "hit" predictoins to percentages for difference between burned and unburned plots
+difference <- avg_predictions(mod_zi, by = "burned", type = "response", hypothesis = "b2 - b1 = 0") %>%
+  as.data.frame() %>%
+  mutate(
+    estimate = estimate / 25,
+    conf.low = conf.low / 25,
+    conf.high = conf.high / 25,
+    df = NULL
+    )
 
-# Calculate relative cheatgrass cover for burned plots
+# Isolte burned and unburned data
 unburned_prediction <- predictions[which(predictions$burned == 0),] %>% select(- burned)
 burned_prediction <- predictions[which(predictions$burned == 1),] %>% select(- burned)
-relative_reduction <- (unburned_prediction - burned_prediction)/unburned_prediction
-names(relative_reduction) <- c("estimate", "conf.high" ,"conf.low")
-relative_reduction <- relative_reduction %>% 
-  select(estimate,, conf.low, conf.high) %>%
-  round(4)
+# Calculate relative cheatgrass cover for burned plots
+relative_reduction <- difference[2] / predictions[which(predictions$burned == 0), 2]
 
 # Print outputs
-cat(paste("There was ", relative_reduction[1], " [CrI: ", relative_reduction[2], "-", relative_reduction[3], "] times the relative amount of cheatgrass on burned versus unburned areas.", sep = ""))
+cat(paste("The absolute cheatgrass cover on unburned plots was ", round(unburned_prediction$estimate, 4) * 100,"% [CrI: ", round(unburned_prediction$conf.low, 4) * 100, "%, ", round(unburned_prediction$conf.high, 4) * 100, "%].\n", sep = ""))
+
+cat(paste("The absolute cheatgrass cover on burned plots was ", round(burned_prediction$estimate, 4) * 100,"% [CrI: ", round(burned_prediction$conf.low, 4) * 100, "%, ", round(burned_prediction$conf.high, 4) * 100, "%].\n", sep = ""))
+
+cat(paste("There was a ", round(difference$estimate, 4) * 100,"% [CrI: ", round(difference$conf.low, 4) * 100, "%, ", round(difference$conf.high, 4) * 100, "%] change in the proportion of plots covered with cheatgrass, corresponding to a " , round(relative_reduction, 4) * 100, "% reduction in cheatgrass cover.\n", sep = ""))
 
 #avg_slopes(mod_zi, variables = "burned", type = "response")
 ```
@@ -200,13 +211,9 @@ ggplot() +
 ```
 
 ```{r}
-plot_predictions(mod_zi, condition = list(
-    "burned", "cheatgrass_2020"
-))
+plot_predictions(mod_zi, condition = list("burned", "cheatgrass_2020"))
 
-plot_predictions(mod_zi,
-                 condition = c("cheatgrass_2020", "burned")
-)
+plot_predictions(mod_zi, condition = c("cheatgrass_2020", "burned"))
 ```
 
 ```{r}
