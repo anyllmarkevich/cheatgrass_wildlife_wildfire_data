@@ -99,13 +99,20 @@ priors_mod <- brm(
 ```
 
 ```{r}
-new_grid <- expand.grid(
+for (this_plot in 1:8) {
+  cat(paste("Prior predicted values for plot ", this_plot, " (burned, cheatgrass):\n", sep = ""))
+  new_grid <- expand.grid(
   burned  = c(0, 1),
   cheatgrass_2020 = seq(0, 25, length.out = 5),
   plot = 6
-)
-prior_y_hier <- posterior_predict(priors_mod, newdata = new_grid, draws = 1000)
-apply(prior_y_hier, 2, quantile, c(0.05, 0.25, 0.5, 0.75, 0.95)) |> round(1)
+  )
+  prior_y_hier <- posterior_predict(priors_mod, newdata = new_grid, draws = 1000)
+  output <- apply(prior_y_hier, 2, quantile, c(0.05, 0.25, 0.5, 0.75, 0.95)) |> 
+    round(1)
+  colnames(output) <- paste(new_grid$burned, ",", new_grid$cheatgrass_2020, sep = "")
+  print(output)
+  cat("\n")
+}
 ```
 
 ```{r}
