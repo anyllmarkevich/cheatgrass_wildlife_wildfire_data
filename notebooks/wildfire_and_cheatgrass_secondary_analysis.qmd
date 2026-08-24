@@ -148,7 +148,7 @@ cat(paste("The absolute cheatgrass cover on unburned plots was ", round(unburned
 
 cat(paste("The absolute cheatgrass cover on burned plots was ", round(burned_prediction$estimate, 4) * 100,"% [CrI: ", round(burned_prediction$conf.low, 4) * 100, "%, ", round(burned_prediction$conf.high, 4) * 100, "%].\n", sep = ""))
 
-cat(paste("There was a ", round(difference$estimate, 4) * 100,"% [CrI: ", round(difference$conf.low, 4) * 100, "%, ", round(difference$conf.high, 4) * 100, "%] change in the proportion of plots covered with cheatgrass, corresponding to a " , round(relative_reduction, 4) * 100, "% reduction in cheatgrass cover.\n", sep = ""))
+cat(paste("There was a ", round(difference$estimate, 4) * 100,"% [CrI: ", round(difference$conf.low, 4) * 100, "%, ", round(difference$conf.high, 4) * 100, "%] change in the cover of cheatgrass, corresponding to a " , round(relative_reduction, 4) * 100, "% relative reduction in cheatgrass cover.\n", sep = ""))
 
 #avg_slopes(mod_zi, variables = "burned", type = "response")
 ```
