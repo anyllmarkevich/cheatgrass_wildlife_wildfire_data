@@ -74,6 +74,44 @@ data$burned <- sapply(data$plot, FUN = function(x) {
 data$other_2021 <- 25 - data$cheatgrass_2021
 ```
 
+## Priors
+
+```{r}
+#| warning: false
+#| message: false
+#| output: false
+#| results: 'hide'
+priors <- 
+  prior(normal(0, 1.5), class = "Intercept") +
+  prior(normal(0, 1), class = "b", coef = "burned") +
+  prior(normal(0, 0.04), class = "b", coef = "cheatgrass_2020") +
+  prior(exponential(1), class = "sd") +
+  prior(gamma(2, 0.1), class = "phi") +
+  prior(beta(1, 3), class = "zi")
+priors_mod <- brm(
+  cheatgrass_2021 | trials(25) ~ burned + cheatgrass_2020 + (1 | plot),
+  data = data,
+  family = zero_inflated_beta_binomial(link = "logit"),
+  prior = priors,
+  sample_prior = "only",
+  refresh = 0
+)
+```
+
+```{r}
+new_grid <- expand.grid(
+  burned  = c(0, 1),
+  cheatgrass_2020 = seq(0, 25, length.out = 5),
+  plot = 6
+)
+prior_y_hier <- posterior_predict(priors_mod, newdata = new_grid, draws = 1000)
+apply(prior_y_hier, 2, quantile, c(0.05, 0.25, 0.5, 0.75, 0.95)) |> round(1)
+```
+
+```{r}
+pp_check(priors_mod, ndraws = 100)
+```
+
 ## Analysis
 
 ```{r}
@@ -81,16 +119,13 @@ data$other_2021 <- 25 - data$cheatgrass_2021
 #| message: false
 #| output: false
 #| results: 'hide'
-mod_zi <- brm(
+mod <- brm(
   cheatgrass_2021 | trials(25) ~ burned + cheatgrass_2020 + (1 | plot),
   data = data,
   family = zero_inflated_beta_binomial(link = "logit"),
+  prior = priors,
   refresh = 0
 )
-
-# pp_check(mod_zi)
-# avg_slopes(mod_zi, variables = "burned", type = "response")
-# plot(mod_zi)
 ```
 
 ## Bayesian Diagnostics
@@ -98,27 +133,27 @@ mod_zi <- brm(
 ```{r}
 #| warning: false
 #| message: false
-pp_check(mod_zi)
-pp_check(mod_zi, type = "bars_grouped", group = "burned")
+pp_check(mod, type = "bars_grouped", group = "burned")
+pp_check(mod, ndraws = 100)
 ```
 
 ```{r}
 #| warning: false
 #| message: false
-testZeroInflation(mod_zi)
-testDispersion(mod_zi)
+testZeroInflation(mod)
+testDispersion(mod)
 ```
 
 ## Results
 
 ```{r}
-print(summary(mod_zi))
+print(summary(mod))
 ```
 
 ```{r}
 
 # Convert "hit" predictoins to percentages for burned versus unburned pltos
-predictions <- avg_predictions(mod_zi, by = "burned", type = "response") %>%
+predictions <- avg_predictions(mod, by = "burned", type = "response") %>%
   as.data.frame() %>%
   mutate(
     burned = burned,
@@ -128,7 +163,7 @@ predictions <- avg_predictions(mod_zi, by = "burned", type = "response") %>%
     df = NULL
     )
 # Convert "hit" predictoins to percentages for difference between burned and unburned plots
-difference <- avg_predictions(mod_zi, by = "burned", type = "response", hypothesis = "b2 - b1 = 0") %>%
+difference <- avg_predictions(mod, by = "burned", type = "response", hypothesis = "b2 - b1 = 0") %>%
   as.data.frame() %>%
   mutate(
     estimate = estimate / 25,
@@ -150,7 +185,7 @@ cat(paste("The absolute cheatgrass cover on burned plots was ", round(burned_pre
 
 cat(paste("There was a ", round(difference$estimate, 4) * 100,"% [CrI: ", round(difference$conf.low, 4) * 100, "%, ", round(difference$conf.high, 4) * 100, "%] change in the cover of cheatgrass, corresponding to a " , round(relative_reduction, 4) * 100, "% relative reduction in cheatgrass cover.\n", sep = ""))
 
-#avg_slopes(mod_zi, variables = "burned", type = "response")
+#avg_slopes(mod, variables = "burned", type = "response")
 ```
 
 ```{r}
@@ -165,7 +200,7 @@ plot_data <- data %>%
 plot_data <- plot_data[sample(nrow(plot_data)),]
 
 pred_grid <- predictions(
-  mod_zi,
+  mod,
   newdata = datagrid(
     cheatgrass_2020 = seq(0, max(data$cheatgrass_2020), length.out = 100),
     burned = c(0, 1)
@@ -211,11 +246,11 @@ ggplot() +
 ```
 
 ```{r}
-plot_predictions(mod_zi, condition = list("burned", "cheatgrass_2020"))
+plot_predictions(mod, condition = list("burned", "cheatgrass_2020"))
 
-plot_predictions(mod_zi, condition = c("cheatgrass_2020", "burned"))
+plot_predictions(mod, condition = c("cheatgrass_2020", "burned"))
 ```
 
 ```{r}
-report(mod_zi)
+report(mod)
 ```
