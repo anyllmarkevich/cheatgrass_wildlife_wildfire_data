@@ -160,7 +160,7 @@ print(summary(mod))
 ```{r}
 
 # Convert "hit" predictoins to percentages for burned versus unburned pltos
-predictions <- avg_predictions(mod, by = "burned", type = "response") %>%
+burn_predictions <- avg_predictions(mod, by = "burned", type = "response") %>%
   as.data.frame() %>%
   mutate(
     burned = burned,
@@ -169,30 +169,28 @@ predictions <- avg_predictions(mod, by = "burned", type = "response") %>%
     conf.high = conf.high / 25,
     df = NULL
     )
-# Convert "hit" predictoins to percentages for difference between burned and unburned plots
-difference <- avg_predictions(mod, by = "burned", type = "response", hypothesis = "b2 - b1 = 0") %>%
+# Calculate the difference between burned and unburned plots account for other factors
+burn_comparison <- avg_comparisons(mod, variables = "burned", type = "response")
+burn_effect_probability <- mean(posterior_draws(difference_comparison)$draw < 0)
+burn_difference <- difference_comparison %>%
   as.data.frame() %>%
   mutate(
     estimate = estimate / 25,
     conf.low = conf.low / 25,
     conf.high = conf.high / 25,
     df = NULL
-    )
+  )
 
 # Isolte burned and unburned data
-unburned_prediction <- predictions[which(predictions$burned == 0),] %>% select(-burned)
-burned_prediction <- predictions[which(predictions$burned == 1),] %>% select(-burned)
-# Calculate relative cheatgrass cover for burned plots
-relative_reduction <- difference[2] / predictions[which(predictions$burned == 0), 2]
+unburned_prediction <- burn_predictions[which(burn_predictions$burned == 0),] %>% select(-burned)
+burned_prediction <- burn_predictions[which(burn_predictions$burned == 1),] %>% select(-burned)
 
 # Print outputs
-cat(paste("The absolute cheatgrass cover on unburned plots was ", round(unburned_prediction$estimate, 4) * 100,"% [CrI: ", round(unburned_prediction$conf.low, 4) * 100, "%, ", round(unburned_prediction$conf.high, 4) * 100, "%].\n", sep = ""))
+cat(paste("The absolute cheatgrass cover on unburned plots was ", round(unburned_prediction$estimate, 4)," (CrI: ", round(unburned_prediction$conf.low, 4),", ", round(unburned_prediction$conf.high, 4),").\n", sep = ""))
 
-cat(paste("The absolute cheatgrass cover on burned plots was ", round(burned_prediction$estimate, 4) * 100,"% [CrI: ", round(burned_prediction$conf.low, 4) * 100, "%, ", round(burned_prediction$conf.high, 4) * 100, "%].\n", sep = ""))
+cat(paste("The absolute cheatgrass cover on burned plots was ", round(burned_prediction$estimate, 4)," (CrI: ", round(burned_prediction$conf.low, 4),", ", round(burned_prediction$conf.high, 4),").\n", sep = ""))
 
-cat(paste("There was a ", round(difference$estimate, 4) * 100,"% [CrI: ", round(difference$conf.low, 4) * 100, "%, ", round(difference$conf.high, 4) * 100, "%] change in the cover of cheatgrass, corresponding to a " , round(relative_reduction, 4) * 100, "% relative reduction in cheatgrass cover.\n", sep = ""))
-
-#avg_slopes(mod, variables = "burned", type = "response")
+cat(paste("There is a ", round(burn_effect_probability * 100, 1), "% probability that the impact of fire is negative when correcting for 2020 cheatgrass cover and plot ID, with a an effect size of ", round(burn_difference$estimate, 4), " (CI: ", round(burn_difference$conf.low, 4), ", ", round(burn_difference$conf.high, 4), ").\n", sep = ""))
 ```
 
 ```{r}
