@@ -155,6 +155,9 @@ testDispersion(mod)
 
 ```{r}
 print(summary(mod))
+
+cat(paste("Probability that effect of 2020 cheatgrass is positive: ", mean(as_draws_df(mod)$b_cheatgrass_2020 > 0), ".\n", sep = ""))
+cat(paste("Probability that effect of fire is negative: ", mean(as_draws_df(mod)$b_burned < 0), ".\n", sep = ""))
 ```
 
 ```{r}
@@ -190,7 +193,7 @@ cat(paste("The absolute cheatgrass cover on unburned plots was ", round(unburned
 
 cat(paste("The absolute cheatgrass cover on burned plots was ", round(burned_prediction$estimate, 4)," (CrI: ", round(burned_prediction$conf.low, 4),", ", round(burned_prediction$conf.high, 4),").\n", sep = ""))
 
-cat(paste("There is a ", round(burn_effect_probability * 100, 1), "% probability that the impact of fire is negative when correcting for 2020 cheatgrass cover and plot ID, with a an effect size of ", round(burn_difference$estimate, 4), " (CI: ", round(burn_difference$conf.low, 4), ", ", round(burn_difference$conf.high, 4), ").\n", sep = ""))
+cat(paste("There is a ", round(burn_effect_probability * 100, 2), "% probability that the impact of fire is negative when correcting for 2020 cheatgrass cover and plot ID, with a an effect size of ", round(burn_difference$estimate, 4), " (CI: ", round(burn_difference$conf.low, 4), ", ", round(burn_difference$conf.high, 4), ").\n", sep = ""))
 ```
 
 ```{r}

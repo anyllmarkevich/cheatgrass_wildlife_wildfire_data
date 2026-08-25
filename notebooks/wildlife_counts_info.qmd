@@ -1,0 +1,95 @@
+---
+title: "wildlife_counts_info"
+author: "Anyll Markevich"
+format: html
+editor: visual
+---
+
+## Setup
+
+### Libraries
+
+```{r}
+#| output: false
+library(here)
+library(dplyr)
+```
+
+```{r}
+set.seed(60)
+```
+
+### Data Processing
+
+The first step is to process raw data (found in `/data/raw/`) into analysis ready formats (saved to `/data/processed/`), all following tidy data conventions.
+
+```{r}
+#| output: false
+source(here::here("R", "02_bird_count_processing.R"))
+source(here::here("R", "03_butterfly_count_processing.R"))
+source(here::here("R", "04_mammal_count_processing.R"))
+```
+
+### Import Data
+
+The analysis will require the summarized data for the primary analysis and a small data table that contains metadata about each column. This metadata will allow easy selection of just predictor our response variables, for instance, allowing for automation of repeated analyses.
+
+```{r}
+#| output: false
+mammal_data <- read.csv(here::here(
+  "data", 
+  "processed", 
+  "mammal_survey_data.csv"))
+bird_data <- read.csv(here::here(
+  "data", 
+  "processed", 
+  "bird_survey_data.csv"))
+butterfly_data <- read.csv(here::here(
+  "data", 
+  "processed", 
+  "butterfly_survey_data.csv"))
+```
+
+```{r}
+butterfly_data <- subset(butterfly_data, survey_order <= 4)
+```
+
+## Counts
+
+```{r}
+all_mammal_species <- unique(mammal_data$species)
+mammal_species <- all_mammal_species[which(!(all_mammal_species %in% c("Unidentified Mammal", "Unidentified Deer", "Unidentified Ungulate")))]
+mammal_species_count <- length(mammal_species)
+cat(paste("The number of unique mammal species observed across the entire research project was ", mammal_species_count, ".\n", sep = ""))
+
+mammal_individuals_count <- sum(mammal_data$count)
+cat(paste("The number of mammal individuals observed across the entire research project was ", mammal_individuals_count, ".\n", sep = ""))
+
+ungulate_proportion <- 
+  subset(mammal_data, species %in% c("Mule Deer", "Unidentified Deer", "Elk", "Unidentified Ungulate", "White Tailed Deer"))$count |> 
+  sum()/mammal_individuals_count
+
+cat(paste("Ungulates comprised ", round(ungulate_proportion *100, 2), "% of all observed mammals.\n", sep = ""))
+```
+
+```{r}
+bird_species_count <- length(unique(bird_data$alpha_code))
+cat(paste("The number of unique bird species observed across the entire research project was ", bird_species_count, ".\n", sep = ""))
+
+bird_individuals_count <- sum(bird_data$count)
+cat(paste("The number of bird individuals observed across the entire research project was ", bird_individuals_count, ".\n", sep = ""))
+```
+
+```{r}
+butterfly_species_count <- count_species(butterfly_data)
+cat(paste("The number of unique butterfly species observed across the entire research project was ", butterfly_species_count, ".\n", sep = ""))
+
+butterfly_individuals_count <- sum(butterfly_data$count)
+cat(paste("The number of butterfly individuals observed across the entire research project was ", butterfly_individuals_count, ".\n", sep = ""))
+
+variegated_fritillaries_proportion <- 
+  subset(butterfly_data, species == "Variegated Fritillary")$count |> 
+  sum()/butterfly_individuals_count
+
+cat(paste("Variegated Fritillaries comprised ", round(variegated_fritillaries_proportion *100, 2), "% of all observed butterflies.\n", sep = ""))
+```
